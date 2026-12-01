@@ -48,6 +48,16 @@ SDK, build-tools, and NDK versions are explicit. Use
 `android.ndk(version = "r25c", api_level = ...)` to specify a different
 API level for the NDK.
 
+To define another SDK alongside the default `androidsdk`, give it a repository name and import it:
+
+```starlark
+android.sdk(name = "androidsdk_35", version = "35", build_tools_version = "35.0.0")
+android.sdk(name = "androidsdk_36", version = "36", build_tools_version = "36.0.0")
+use_repo(android, "androidsdk_35", "androidsdk_36")
+```
+
+Each named SDK has its own platform repositories and labels, such as `@androidsdk_36//:sdk-toolchain`. Register the SDK toolchains you intend to use; `rules_android` continues to resolve its `@androidsdk` labels through the existing override.
+
 ## Downloading emulators
 
 If you'd like to hermetically download and expose emulator tools and

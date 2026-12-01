@@ -90,27 +90,39 @@ def _ndk_kwargs(tag):
     }
 
 def _android_impl(module_ctx):
-    sdk = _sdk_kwargs(_single_root_tag(module_ctx, "sdk"))
+    sdk_tags = _root_tags(module_ctx, "sdk")
+    if not sdk_tags:
+        fail("Expected a root android.sdk(...) tag with version and build_tools_version.")
     emulator = _emulator_kwargs(_single_root_tag(module_ctx, "emulator"))
     system_images = _system_images_kwargs(_root_tags(module_ctx, "system_image"))
-    kwargs = sdk | emulator | system_images
-    root_module_direct_dev_deps = ["androidsdk"]
+    root_module_direct_dev_deps = []
+    repository_names = {name: True for name in ["androidndk"] + ["androidndk_{}".format(platform) for platform in ANDROID_PLATFORMS.keys()]}
 
-    sdk_platform_repositories = {}
-    for platform in sorted(ANDROID_PLATFORMS.keys()):
-        name = "androidsdk_{}".format(platform)
-        hermetic_android_sdk_platform_repository(
-            name = name,
-            shared_root = "@androidsdk//:.sdk-root",
-            platform = platform,
+    for sdk_tag in sdk_tags:
+        sdk_name = sdk_tag.name or "androidsdk"
+        names = [sdk_name] + ["{}_{}".format(sdk_name, platform) for platform in ANDROID_PLATFORMS.keys()]
+        for name in names:
+            if name in repository_names:
+                fail("Duplicate or reserved Android repository name: {}.".format(repr(name)))
+            repository_names[name] = True
+        root_module_direct_dev_deps.append(sdk_name)
+        kwargs = _sdk_kwargs(sdk_tag) | emulator | system_images
+        sdk_platform_repositories = {}
+        for platform in sorted(ANDROID_PLATFORMS.keys()):
+            name = "{}_{}".format(sdk_name, platform)
+            hermetic_android_sdk_platform_repository(
+                name = name,
+                shared_root = "@{}//:.sdk-root".format(sdk_name),
+                sdk_repository_name = sdk_name,
+                platform = platform,
+                **kwargs
+            )
+            sdk_platform_repositories[platform] = name
+        hermetic_android_sdk_repository(
+            name = sdk_name,
+            platform_repositories = sdk_platform_repositories,
             **kwargs
         )
-        sdk_platform_repositories[platform] = name
-    hermetic_android_sdk_repository(
-        name = "androidsdk",
-        platform_repositories = sdk_platform_repositories,
-        **kwargs
-    )
 
     ndk = _ndk_kwargs(_single_root_tag(module_ctx, "ndk"))
     if ndk:

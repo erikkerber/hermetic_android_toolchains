@@ -25,6 +25,9 @@ _SYSTEM_IMAGE_ARCHES = [
 ]
 
 SDK_TAG = tag_class(attrs = {
+    "name": attr.string(
+        doc = "Repository name for this SDK. Defaults to androidsdk.",
+    ),
     "version": attr.string(
         doc = "Known SDK bundle version or custom SDK version identifier.",
         mandatory = True,
@@ -369,7 +372,7 @@ def _script_runner(name, platform, build_tools_directory):
         tool_path = tool_path,
     )
 
-def _platform_files(platform, sdk):
+def _platform_files(platform, sdk, sdk_repository_name):
     build_tools_directory = sdk["build_tools_directory"]
     build_tools_major_version = int(sdk["build_tools_version"].split(".")[0])
     executable_extension = ANDROID_PLATFORMS[platform]["executable_extension"]
@@ -377,9 +380,9 @@ def _platform_files(platform, sdk):
         "build-tools/{platform}/{build_tools_directory}/lib/apksigner.jar",
         "build-tools/{platform}/{build_tools_directory}/lib/d8.jar",
         ":build_tools_libs",
-        "@androidsdk//:platforms/android-{api_level}/android.jar",
-        "@androidsdk//:platforms/android-{api_level}/core-for-system-modules.jar",
-        "@androidsdk//:platforms/android-{api_level}/framework.aidl",
+        "@{sdk_repository_name}//:platforms/android-{api_level}/android.jar",
+        "@{sdk_repository_name}//:platforms/android-{api_level}/core-for-system-modules.jar",
+        "@{sdk_repository_name}//:platforms/android-{api_level}/framework.aidl",
     ]
     if build_tools_major_version <= 30:
         base_srcs = [
@@ -408,12 +411,13 @@ def _platform_files(platform, sdk):
                 build_tools_directory = build_tools_directory,
                 executable_extension = executable_extension,
                 platform = platform,
+                sdk_repository_name = sdk_repository_name,
             ))
             for src in srcs
         ]),
     )
 
-def _platform_rules_for(platform, sdk):
+def _platform_rules_for(platform, sdk, sdk_repository_name):
     build_tools_directory = sdk["build_tools_directory"]
     blocks = []
 
@@ -429,7 +433,7 @@ def _platform_rules_for(platform, sdk):
         platform = platform,
     ))
 
-    blocks.append(_platform_files(platform, sdk))
+    blocks.append(_platform_files(platform, sdk, sdk_repository_name))
 
     blocks.extend([
         _script_runner("aapt", platform, build_tools_directory),
@@ -489,8 +493,8 @@ alias(
 """.format(api_level = api_level))
     return "\n".join(blocks)
 
-def _platform_rules(sdk):
-    return "\n".join([_platform_rules_for(platform, sdk) for platform in sdk["platforms"]])
+def _platform_rules(sdk, sdk_repository_name):
+    return "\n".join([_platform_rules_for(platform, sdk, sdk_repository_name) for platform in sdk["platforms"]])
 
 def _tool_alias_label(platform, build_tools_directory, tool):
     if platform == "windows":
@@ -863,7 +867,7 @@ def _hermetic_android_sdk_platform_repository_impl(rctx):
         substitutions = {
             "%{emulator_aliases}": _platform_emulator_aliases(emulator),
             "%{platform_aliases}": _platform_aliases(sdk),
-            "%{platform_rules}": _platform_rules(sdk),
+            "%{platform_rules}": _platform_rules(sdk, rctx.attr.sdk_repository_name),
         },
     )
 
@@ -889,6 +893,7 @@ hermetic_android_sdk_platform_repository = repository_rule(
         "system_images": attr.string_list(),
         "platform": attr.string(mandatory = True, values = sorted(ANDROID_PLATFORMS.keys())),
         "shared_root": attr.label(mandatory = True, allow_single_file = True),
+        "sdk_repository_name": attr.string(mandatory = True),
         "version": attr.string(mandatory = True),
         "_versions_json": attr.label(
             default = Label("//sdk:versions.json"),
