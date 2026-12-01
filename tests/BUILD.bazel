@@ -98,8 +98,6 @@ build_test(
         "@androidsdk//:sdk-toolchain",
         "@androidsdk_secondary//:sdk-toolchain",
         "@androidsdk_secondary//:platforms/android-35/android.jar",
-        # buildifier: disable=canonical-repository
-        "@@+android+androidsdk_secondary_linux//:files",
     ] + [
         "@androidsdk//:{}".format(target)
         for target in _SDK_PLATFORM_SPECIFIC_TARGETS + _SDK_HUB_TARGETS
